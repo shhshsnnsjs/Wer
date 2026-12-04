@@ -1,0 +1,1201 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <title>Кинотеатр для двоих ❤️</title>
+  <!-- Telegram WebApp SDK -->
+  <script src="https://telegram.org/js/telegram-web-app.js"></script>
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Google Fonts -->
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      --bg-dark: #0f1015;
+      --card-dark: #181a22;
+      --accent-pink: #f43f5e;
+      --accent-purple: #8b5cf6;
+    }
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+      user-select: none;
+    }
+    body {
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+      background-color: var(--bg-dark);
+      color: #f8fafc;
+      margin: 0;
+      padding: 0;
+      overflow-x: hidden;
+      min-height: 100vh;
+    }
+    input, textarea {
+      user-select: text;
+    }
+
+    /* Анимация летающих реакций */
+    @keyframes floatHeart {
+      0% {
+        transform: translateY(0) scale(0.6) rotate(0deg);
+        opacity: 0;
+      }
+      15% {
+        opacity: 1;
+        transform: translateY(-25px) scale(1.15) rotate(-8deg);
+      }
+      50% {
+        transform: translateY(-90px) scale(1) rotate(8deg);
+        opacity: 0.95;
+      }
+      100% {
+        transform: translateY(-180px) scale(0.85) rotate(-5deg);
+        opacity: 0;
+      }
+    }
+    .flying-emoji {
+      position: absolute;
+      bottom: 16px;
+      pointer-events: none;
+      font-size: 28px;
+      z-index: 40;
+      animation: floatHeart 2.4s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+      filter: drop-shadow(0 4px 10px rgba(0, 0, 0, 0.5));
+    }
+
+    /* Кастомный скроллбар */
+    ::-webkit-scrollbar {
+      width: 4px;
+      height: 4px;
+    }
+    ::-webkit-scrollbar-track {
+      background: transparent;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: rgba(255, 255, 255, 0.15);
+      border-radius: 999px;
+    }
+
+    /* Слайдер перемотки */
+    input[type="range"].video-range {
+      -webkit-appearance: none;
+      appearance: none;
+      background: rgba(255, 255, 255, 0.2);
+      height: 5px;
+      border-radius: 999px;
+      outline: none;
+      cursor: pointer;
+    }
+    input[type="range"].video-range::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 14px;
+      height: 14px;
+      border-radius: 50%;
+      background: #f43f5e;
+      box-shadow: 0 0 10px rgba(244, 63, 94, 0.8);
+      cursor: pointer;
+      transition: transform 0.15s ease;
+    }
+    input[type="range"].video-range::-webkit-slider-thumb:active {
+      transform: scale(1.3);
+    }
+
+    @keyframes pulseSoft {
+      0%, 100% { opacity: 1; transform: scale(1); }
+      50% { opacity: 0.6; transform: scale(0.96); }
+    }
+    .pulse-soft {
+      animation: pulseSoft 2s infinite ease-in-out;
+    }
+
+    @keyframes slideDown {
+      from { transform: translate(-50%, -20px); opacity: 0; }
+      to { transform: translate(-50%, 0); opacity: 1; }
+    }
+    .toast-anim {
+      animation: slideDown 0.3s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+    }
+  </style>
+</head>
+<body class="flex flex-col max-w-lg mx-auto relative pb-6">
+
+  <!-- Всплывающее уведомление -->
+  <div id="toast" class="fixed top-3 left-1/2 -translate-x-1/2 z-50 hidden">
+    <div class="toast-anim bg-[#222530]/95 backdrop-blur-md border border-rose-500/30 text-white px-4 py-2 rounded-full shadow-2xl flex items-center gap-2 text-xs font-medium whitespace-nowrap">
+      <span id="toastIcon">💕</span>
+      <span id="toastText">Синхронизировано</span>
+    </div>
+  </div>
+
+  <!-- Модальное окно входа/создания комнаты -->
+  <div id="roomModal" class="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm hidden items-center justify-center p-4">
+    <div class="bg-[#181a22] border border-white/10 rounded-2xl w-full max-w-sm p-5 shadow-2xl">
+      <div class="flex items-center justify-between mb-3">
+        <h3 class="text-base font-bold text-white flex items-center gap-2">
+          <span>🔑</span> Облачная комната
+        </h3>
+        <button id="closeRoomModal" class="text-slate-400 hover:text-white p-1">✕</button>
+      </div>
+      <p class="text-xs text-slate-400 mb-4 leading-relaxed">
+        Поделись кодом комнаты с девушкой или введи её код, чтобы смотреть фильмы синхронно с двух телефонов в реальном времени.
+      </p>
+
+      <div class="bg-white/5 rounded-xl p-3 mb-4 flex items-center justify-between border border-white/5">
+        <div>
+          <div class="text-[10px] text-slate-400 uppercase tracking-wider">Ваш текущий код</div>
+          <div id="modalCurrentRoom" class="text-lg font-bold tracking-widest text-rose-400">LOVE-000</div>
+        </div>
+        <button id="copyCodeBtn" class="bg-white/10 hover:bg-white/15 text-xs font-medium px-3 py-2 rounded-lg transition">
+          Копировать
+        </button>
+      </div>
+
+      <div class="space-y-2.5">
+        <label class="text-xs text-slate-300 font-medium block">Войти в комнату партнёра:</label>
+        <div class="flex gap-2">
+          <input id="joinCodeInput" type="text" placeholder="Например: LOVE-842" maxlength="12"
+            class="flex-1 bg-[#0f1015] border border-white/15 rounded-xl px-3.5 py-2.5 text-sm text-white uppercase tracking-wider focus:outline-none focus:border-rose-500" />
+          <button id="joinCodeBtn" class="bg-gradient-to-r from-rose-500 to-purple-600 text-white text-xs font-semibold px-4 py-2.5 rounded-xl shadow-lg active:scale-95 transition">
+            Войти
+          </button>
+        </div>
+      </div>
+
+      <div class="mt-4 pt-3 border-t border-white/10 flex justify-between items-center">
+        <button id="createNewRoomBtn" class="text-xs text-slate-400 hover:text-rose-400 transition">
+          + Создать новую комнату
+        </button>
+        <span id="cloudStatusBadge" class="text-[10px] px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-400 font-medium">
+          ● Облако активно
+        </span>
+      </div>
+    </div>
+  </div>
+
+  <!-- Модальное окно редактирования имени -->
+  <div id="nameModal" class="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm hidden items-center justify-center p-4">
+    <div class="bg-[#181a22] border border-white/10 rounded-2xl w-full max-w-xs p-5 shadow-2xl">
+      <h3 class="text-sm font-bold text-white mb-3">Как тебя подписать в чате?</h3>
+      <input id="myNameInput" type="text" maxlength="18" placeholder="Твоё имя..."
+        class="w-full bg-[#0f1015] border border-white/15 rounded-xl px-3.5 py-2.5 text-sm text-white mb-3 focus:outline-none focus:border-rose-500" />
+      <div class="flex justify-end gap-2">
+        <button id="cancelNameBtn" class="px-3 py-1.5 text-xs text-slate-400">Отмена</button>
+        <button id="saveNameBtn" class="bg-rose-500 text-white text-xs font-semibold px-4 py-1.5 rounded-lg">Сохранить</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Верхняя шапка -->
+  <header class="sticky top-0 z-30 bg-[#0f1015]/90 backdrop-blur-md border-b border-white/5 px-3.5 py-2.5 flex items-center justify-between">
+    <div class="flex items-center gap-2.5">
+      <!-- Аватары пары -->
+      <div class="flex -space-x-2.5 items-center">
+        <button id="editMyProfileBtn" title="Изменить своё имя" class="relative w-9 h-9 rounded-full bg-gradient-to-tr from-rose-500 to-amber-500 p-[2px] shadow-md active:scale-95 transition">
+          <div id="myAvatar" class="w-full h-full rounded-full bg-[#181a22] flex items-center justify-center text-xs font-bold text-white overflow-hidden">
+            Я
+          </div>
+          <span class="absolute bottom-0 right-0 w-2.5 h-2.5 rounded-full bg-emerald-400 ring-2 ring-[#0f1015]"></span>
+        </button>
+        <div class="relative w-9 h-9 rounded-full bg-gradient-to-tr from-purple-500 to-pink-500 p-[2px] shadow-md">
+          <div id="partnerAvatar" class="w-full h-full rounded-full bg-[#181a22] flex items-center justify-center text-xs font-bold text-pink-300 overflow-hidden">
+            ❤️
+          </div>
+          <span id="partnerOnlineDot" class="absolute bottom-0 right-0 w-2.5 h-2.5 rounded-full bg-amber-400 ring-2 ring-[#0f1015]"></span>
+        </div>
+      </div>
+
+      <div>
+        <div class="flex items-center gap-1.5">
+          <span id="myNameLabel" class="text-xs font-semibold text-white">Ты</span>
+          <span class="text-rose-400 text-xs">❤️</span>
+          <span id="partnerNameLabel" class="text-xs font-semibold text-pink-200">Ожидание...</span>
+        </div>
+        <div class="flex items-center gap-1.5 text-[11px] text-slate-400">
+          <span id="presenceText" class="text-amber-300/90">Ждём подключения партнёра</span>
+        </div>
+      </div>
+    </div>
+
+    <div class="flex items-center gap-1.5">
+      <button id="openRoomModalBtn" class="bg-white/8 hover:bg-white/12 border border-white/10 text-[11px] font-semibold px-2.5 py-1.5 rounded-xl text-slate-200 flex items-center gap-1 active:scale-95 transition">
+        <span>🔑</span>
+        <span id="roomCodeBadge">LOVE-000</span>
+      </button>
+      <button id="inviteBtn" class="bg-gradient-to-r from-rose-500 to-pink-600 hover:opacity-95 text-white text-[11px] font-semibold px-3 py-1.5 rounded-xl shadow-lg shadow-rose-500/20 flex items-center gap-1 active:scale-95 transition">
+        <span>💌</span>
+        <span>Пригласить</span>
+      </button>
+    </div>
+  </header>
+
+  <!-- Видеоплеер -->
+  <section class="relative w-full bg-black aspect-video overflow-hidden group select-none shadow-2xl" id="playerContainer">
+    <video id="videoPlayer" class="w-full h-full object-contain bg-black" playsinline preload="metadata"
+      poster="https://images.unsplash.com/photo-1536440136628-849c177e76a1?auto=format&fit=crop&w=1000&q=80">
+      <source src="https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/Sintel.mp4" type="video/mp4" />
+    </video>
+
+    <!-- Контейнер для летающих реакций -->
+    <div id="reactionOverlay" class="absolute inset-0 pointer-events-none overflow-hidden z-30"></div>
+
+    <!-- Плашка статуса синхронизации -->
+    <div class="absolute top-2.5 left-3 z-20 flex items-center gap-1.5 bg-black/60 backdrop-blur-md px-2.5 py-1 rounded-full border border-white/10">
+      <span id="syncIndicatorDot" class="w-2 h-2 rounded-full bg-emerald-400 pulse-soft"></span>
+      <span id="syncStatusText" class="text-[10px] font-medium text-slate-200">Синхронизировано</span>
+    </div>
+
+    <!-- Название текущего фильма -->
+    <div class="absolute top-2.5 right-3 z-20 bg-black/60 backdrop-blur-md px-2.5 py-1 rounded-full border border-white/10 max-w-[48%] truncate">
+      <span id="currentMovieBadge" class="text-[10px] font-medium text-rose-300">🎬 Sintel</span>
+    </div>
+
+    <!-- Центральная кнопка Play/Pause при паузе -->
+    <button id="centerPlayBtn" class="absolute inset-0 m-auto w-14 h-14 rounded-full bg-rose-500/90 hover:bg-rose-500 text-white flex items-center justify-center shadow-2xl shadow-rose-500/40 z-20 transition transform active:scale-90">
+      <svg id="centerPlayIcon" class="w-7 h-7 ml-0.5" fill="currentColor" viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg>
+    </button>
+
+    <!-- Нижняя панель управления плеером -->
+    <div id="playerControls" class="absolute bottom-0 inset-x-0 bg-gradient-to-t from-black/95 via-black/70 to-transparent pt-6 pb-2.5 px-3 z-20 transition-opacity duration-300">
+      <!-- Прогресс бар -->
+      <div class="flex items-center gap-2 mb-2">
+        <span id="currentTimeLabel" class="text-[10px] font-mono text-slate-300 w-9 text-right">00:00</span>
+        <input id="seekSlider" type="range" min="0" max="100" value="0" step="0.1" class="video-range flex-1" />
+        <span id="durationLabel" class="text-[10px] font-mono text-slate-400 w-9">00:00</span>
+      </div>
+
+      <!-- Кнопки управления -->
+      <div class="flex items-center justify-between">
+        <div class="flex items-center gap-3">
+          <button id="playPauseBtn" class="text-white hover:text-rose-400 transition p-1">
+            <svg id="playIcon" class="w-5 h-5" fill="currentColor" viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg>
+            <svg id="pauseIcon" class="w-5 h-5 hidden" fill="currentColor" viewBox="0 0 24 24"><path d="M6 19h4V5H6v14zm8-14v14h4V5h-4z"/></svg>
+          </button>
+
+          <button id="rewindBtn" class="text-slate-300 hover:text-white text-[11px] font-semibold px-1.5 py-0.5 rounded bg-white/10 active:scale-95 transition">
+            -10с
+          </button>
+          <button id="forwardBtn" class="text-slate-300 hover:text-white text-[11px] font-semibold px-1.5 py-0.5 rounded bg-white/10 active:scale-95 transition">
+            +10с
+          </button>
+        </div>
+
+        <div class="flex items-center gap-2.5">
+          <button id="muteBtn" class="text-slate-300 hover:text-white p-1">
+            <svg id="volOnIcon" class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M11 5L6 9H2v6h4l5 4V5zM15.54 8.46a5 5 0 010 7.07M19.07 4.93a10 10 0 010 14.14"/>
+            </svg>
+            <svg id="volOffIcon" class="w-4 h-4 hidden text-rose-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M11 5L6 9H2v6h4l5 4V5zM23 9l-6 6M17 9l6 6"/>
+            </svg>
+          </button>
+
+          <button id="fullscreenBtn" class="text-slate-300 hover:text-white p-1" title="На весь экран">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M4 8V4m0 0h4M4 4l5 5m11-1V4m0 0h-4m4 0l-5 5M4 16v4m0 0h4m-4 0l5-5m11 5l-5-5m5 5v-4m0 4h-4"/>
+            </svg>
+          </button>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Панель живых реакций -->
+  <section class="px-3.5 py-2.5 bg-[#14161d] border-b border-white/5 flex items-center justify-between gap-1">
+    <span class="text-[11px] text-slate-400 font-medium mr-1">Реакция:</span>
+    <div class="flex items-center justify-between flex-1 max-w-xs">
+      <button data-emoji="❤️" class="reaction-btn text-xl hover:scale-125 active:scale-90 transition transform p-1">❤️</button>
+      <button data-emoji="🥰" class="reaction-btn text-xl hover:scale-125 active:scale-90 transition transform p-1">🥰</button>
+      <button data-emoji="😂" class="reaction-btn text-xl hover:scale-125 active:scale-90 transition transform p-1">😂</button>
+      <button data-emoji="😭" class="reaction-btn text-xl hover:scale-125 active:scale-90 transition transform p-1">😭</button>
+      <button data-emoji="🔥" class="reaction-btn text-xl hover:scale-125 active:scale-90 transition transform p-1">🔥</button>
+      <button data-emoji="🍿" class="reaction-btn text-xl hover:scale-125 active:scale-90 transition transform p-1">🍿</button>
+    </div>
+  </section>
+
+  <!-- Вкладки разделов -->
+  <nav class="grid grid-cols-3 bg-[#181a22] border-b border-white/5 text-xs font-semibold">
+    <button data-tab="chat" class="tab-btn py-2.5 text-rose-400 border-b-2 border-rose-500 flex items-center justify-center gap-1.5 transition">
+      <span>💬</span> Чат пары
+    </button>
+    <button data-tab="catalog" class="tab-btn py-2.5 text-slate-400 border-b-2 border-transparent flex items-center justify-center gap-1.5 transition">
+      <span>🎬</span> Кинотека
+    </button>
+    <button data-tab="poll" class="tab-btn py-2.5 text-slate-400 border-b-2 border-transparent flex items-center justify-center gap-1.5 transition">
+      <span>🗳️</span> Что дальше?
+    </button>
+  </nav>
+
+  <!-- Контент вкладок -->
+  <main class="flex-1 px-3.5 pt-3">
+
+    <!-- 1. ВКЛАДКА ЧАТА -->
+    <div id="tab-chat" class="tab-content flex flex-col h-[340px]">
+      <!-- Список сообщений -->
+      <div id="chatMessages" class="flex-1 overflow-y-auto space-y-2.5 pr-1 pb-2">
+        <div class="text-center my-2">
+          <span class="text-[10px] bg-white/5 text-slate-400 px-3 py-1 rounded-full">
+            Комната создана! Отправь ссылку девушке, чтобы смотреть вместе 💕
+          </span>
+        </div>
+      </div>
+
+      <!-- Быстрые романтические фразы -->
+      <div class="flex gap-1.5 overflow-x-auto py-2 no-scrollbar">
+        <button class="quick-phrase shrink-0 bg-white/5 hover:bg-rose-500/20 border border-white/10 text-[11px] text-slate-200 px-2.5 py-1 rounded-full transition">
+          Обнимаю 🤗
+        </button>
+        <button class="quick-phrase shrink-0 bg-white/5 hover:bg-rose-500/20 border border-white/10 text-[11px] text-slate-200 px-2.5 py-1 rounded-full transition">
+          Не спойлери! 🤫
+        </button>
+        <button class="quick-phrase shrink-0 bg-white/5 hover:bg-rose-500/20 border border-white/10 text-[11px] text-slate-200 px-2.5 py-1 rounded-full transition">
+          Какой момент ✨
+        </button>
+        <button class="quick-phrase shrink-0 bg-white/5 hover:bg-rose-500/20 border border-white/10 text-[11px] text-slate-200 px-2.5 py-1 rounded-full transition">
+          Паузу, я за чайком ☕
+        </button>
+      </div>
+
+      <!-- Поле ввода сообщения -->
+      <form id="chatForm" class="flex items-center gap-2 pt-1">
+        <input id="chatInput" type="text" placeholder="Написать любимой..." autocomplete="off"
+          class="flex-1 bg-[#181a22] border border-white/10 rounded-full px-4 py-2.5 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-rose-500" />
+        <button type="submit" class="w-9 h-9 rounded-full bg-gradient-to-r from-rose-500 to-purple-600 text-white flex items-center justify-center shadow-lg active:scale-90 transition shrink-0">
+          <svg class="w-4 h-4 translate-x-0.5" fill="currentColor" viewBox="0 0 24 24"><path d="M2.01 21L23 12 2.01 3 2 10l15 2-15 2z"/></svg>
+        </button>
+      </form>
+    </div>
+
+    <!-- 2. ВКЛАДКА КИНОТЕКИ И СВОЕЙ ССЫЛКИ -->
+    <div id="tab-catalog" class="tab-content hidden space-y-4">
+      <!-- Блок своей ссылки -->
+      <div class="bg-[#181a22] border border-white/10 rounded-2xl p-3.5">
+        <div class="text-xs font-semibold text-white mb-1 flex items-center gap-1.5">
+          <span>🔗</span> Включить своё видео по ссылке
+        </div>
+        <p class="text-[11px] text-slate-400 mb-2.5">
+          Вставь прямую ссылку на видеофайл (.mp4 или .webm) — оно сразу запустится у вас обоих.
+        </p>
+        <div class="flex gap-2">
+          <input id="customUrlInput" type="url" placeholder="https://example.com/movie.mp4"
+            class="flex-1 bg-[#0f1015] border border-white/10 rounded-xl px-3 py-2 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-rose-500" />
+          <button id="loadCustomUrlBtn" class="bg-rose-500 hover:bg-rose-600 text-white text-xs font-semibold px-3.5 py-2 rounded-xl transition active:scale-95">
+            Запустить
+          </button>
+        </div>
+      </div>
+
+      <!-- Список фильмов -->
+      <div>
+        <h3 class="text-xs font-semibold text-slate-300 mb-2.5 px-0.5">Рекомендуем для уютного вечера</h3>
+        <div id="movieList" class="space-y-2.5"></div>
+      </div>
+    </div>
+
+    <!-- 3. ВКЛАДКА ГОЛОСОВАНИЯ -->
+    <div id="tab-poll" class="tab-content hidden space-y-3">
+      <div class="bg-[#181a22] border border-white/10 rounded-2xl p-4">
+        <div class="flex items-center justify-between mb-1">
+          <h3 class="text-sm font-bold text-white">Что посмотрим следующим? 🍿</h3>
+          <span id="matchBadge" class="hidden text-[10px] bg-rose-500/20 text-rose-300 border border-rose-500/30 px-2 py-0.5 rounded-full font-semibold">
+            💕 Совпадение!
+          </span>
+        </div>
+        <p class="text-[11px] text-slate-400 mb-3.5">
+          Выбери вариант — если ваши вкусы совпадут, фильм сразу подсветится!
+        </p>
+
+        <div id="pollOptions" class="space-y-2"></div>
+      </div>
+    </div>
+
+  </main>
+
+  <script>
+    // ==========================================
+    // 1. ИНИЦИАЛИЗАЦИЯ TELEGRAM WEBAPP SDK
+    // ==========================================
+    const tg = window.Telegram && window.Telegram.WebApp ? window.Telegram.WebApp : null;
+    if (tg) {
+      tg.ready();
+      tg.expand();
+      try {
+        tg.setHeaderColor('#0f1015');
+        tg.setBackgroundColor('#0f1015');
+      } catch (e) {}
+    }
+
+    function haptic(type = 'light') {
+      if (!tg || !tg.HapticFeedback) return;
+      try {
+        if (['light', 'medium', 'heavy'].includes(type)) {
+          tg.HapticFeedback.impactOccurred(type);
+        } else {
+          tg.HapticFeedback.notificationOccurred(type);
+        }
+      } catch (e) {}
+    }
+
+    // ==========================================
+    // 2. ДАННЫЕ КИНОТЕКИ И ОПРОСА
+    // ==========================================
+    const MOVIES = [
+      {
+        id: 'sintel',
+        title: 'Sintel (Фэнтези)',
+        duration: '14:48',
+        genre: 'Фэнтези • Драма',
+        desc: 'Трогательная история о девушке, отправившейся на поиски своего маленького дракона.',
+        poster: 'https://images.unsplash.com/photo-1536440136628-849c177e76a1?auto=format&fit=crop&w=600&q=80',
+        url: 'https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/Sintel.mp4'
+      },
+      {
+        id: 'tears',
+        title: 'Tears of Steel',
+        duration: '12:14',
+        genre: 'Фантастика • Экшн',
+        desc: 'Киберпанк-история в Амстердаме о любви, памяти и спасении мира.',
+        poster: 'https://images.unsplash.com/photo-1518709268805-4e9042af9f23?auto=format&fit=crop&w=600&q=80',
+        url: 'https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/TearsOfSteel.mp4'
+      },
+      {
+        id: 'bunny',
+        title: 'Big Buck Bunny',
+        duration: '09:56',
+        genre: 'Комедия • Мультфильм',
+        desc: 'Добрый и весёлый мультфильм для поднятия настроения вдвоём.',
+        poster: 'https://images.unsplash.com/photo-1485846234645-a62644f84728?auto=format&fit=crop&w=600&q=80',
+        url: 'https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/BigBuckBunny.mp4'
+      },
+      {
+        id: 'elephants',
+        title: 'Elephants Dream',
+        duration: '10:53',
+        genre: 'Сюрреализм • Арт',
+        desc: 'Путешествие по загадочному механическому миру.',
+        poster: 'https://images.unsplash.com/photo-1478720568477-152d9b164e26?auto=format&fit=crop&w=600&q=80',
+        url: 'https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ElephantsDream.mp4'
+      }
+    ];
+
+    const POLL_ITEMS = [
+      { id: 'romcom', title: 'Романтическая комедия под пледом 🥂' },
+      { id: 'scifi', title: 'Захватывающая фантастика 🚀' },
+      { id: 'horror', title: 'Страшный триллер, чтобы обниматься 👻' },
+      { id: 'anime', title: 'Красивое аниме Хаяо Миядзаки ✨' }
+    ];
+
+    // ==========================================
+    // 3. СОСТОЯНИЕ ПОЛЬЗОВАТЕЛЯ И ОБЛАЧНОЙ КОМНАТЫ
+    // ==========================================
+    const clientId = localStorage.getItem('wt_client_id') || ('u_' + Math.random().toString(36).substring(2, 10));
+    localStorage.setItem('wt_client_id', clientId);
+
+    const tgUser = tg && tg.initDataUnsafe && tg.initDataUnsafe.user ? tg.initDataUnsafe.user : null;
+    let myName = localStorage.getItem('wt_my_name') || (tgUser ? tgUser.first_name : 'Ты');
+    const myPhoto = tgUser && tgUser.photo_url ? tgUser.photo_url : null;
+
+    // Определение кода комнаты из URL hash, Telegram start_param или localStorage
+    function getInitialRoomCode() {
+      const hash = window.location.hash.replace('#', '');
+      if (hash.startsWith('room=')) return hash.replace('room=', '').toUpperCase();
+      if (hash.startsWith('LOVE-')) return hash.toUpperCase();
+      if (tg && tg.initDataUnsafe && tg.initDataUnsafe.start_param) {
+        return tg.initDataUnsafe.start_param.toUpperCase();
+      }
+      const saved = localStorage.getItem('wt_room_code');
+      if (saved) return saved;
+      const randomNum = Math.floor(100 + Math.random() * 900);
+      return `LOVE-${randomNum}`;
+    }
+
+    let roomCode = getInitialRoomCode();
+    localStorage.setItem('wt_room_code', roomCode);
+    window.location.hash = `room=${roomCode}`;
+
+    // Локальное состояние комнаты
+    let roomState = {
+      videoUrl: MOVIES[0].url,
+      videoTitle: MOVIES[0].title,
+      isPlaying: false,
+      currentTime: 0,
+      updatedAt: Date.now(),
+      updatedBy: clientId,
+      users: {},
+      messages: [],
+      reactions: [],
+      votes: {}
+    };
+
+    let lastRenderedMsgCount = 0;
+    let seenReactionIds = new Set();
+    let isRemoteApplying = false;
+
+    // ==========================================
+    // 4. ОБЛАЧНАЯ СИНХРОНИЗАЦИЯ (REST KV + FALLBACK)
+    // ==========================================
+    // Используем публичный бессерверный JSON-хранилище API для синхронизации состояния между устройствами
+    const CLOUD_API_BASE = 'https://kvdb.io/A2x9kLmPqR7vTz8wN4bC1d';
+    let cloudAvailable = true;
+
+    async function fetchRoomFromCloud() {
+      try {
+        const res = await fetch(`${CLOUD_API_BASE}/room_${encodeURIComponent(roomCode)}?t=${Date.now()}`, {
+          method: 'GET',
+          cache: 'no-store'
+        });
+        if (res.status === 404) {
+          // Комната ещё не создана в облаке — инициализируем её
+          await pushRoomToCloud(true);
+          return;
+        }
+        if (!res.ok) throw new Error('Cloud fetch error');
+        const remoteData = await res.json();
+        cloudAvailable = true;
+        updateCloudBadge(true);
+        applyRemoteState(remoteData);
+      } catch (e) {
+        // Fallback через localStorage (для вкладок одного браузера)
+        cloudAvailable = false;
+        updateCloudBadge(false);
+        const localFallback = localStorage.getItem(`wt_room_data_${roomCode}`);
+        if (localFallback) {
+          try {
+            applyRemoteState(JSON.parse(localFallback));
+          } catch (err) {}
+        }
+      }
+    }
+
+    async function pushRoomToCloud(forceInit = false) {
+      roomState.users[clientId] = {
+        name: myName,
+        lastSeen: Date.now()
+      };
+      // Очищаем старые реакции (> 8 сек) и ограничиваем историю чата
+      const now = Date.now();
+      roomState.reactions = (roomState.reactions || []).filter(r => now - r.ts < 8000);
+      if (roomState.messages.length > 50) {
+        roomState.messages = roomState.messages.slice(-50);
+      }
+
+      localStorage.setItem(`wt_room_data_${roomCode}`, JSON.stringify(roomState));
+
+      try {
+        await fetch(`${CLOUD_API_BASE}/room_${encodeURIComponent(roomCode)}`, {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(roomState)
+        });
+        cloudAvailable = true;
+        updateCloudBadge(true);
+      } catch (e) {
+        cloudAvailable = false;
+        updateCloudBadge(false);
+      }
+    }
+
+    function updateCloudBadge(isOnline) {
+      const badge = document.getElementById('cloudStatusBadge');
+      if (!badge) return;
+      if (isOnline) {
+        badge.className = 'text-[10px] px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-400 font-medium';
+        badge.textContent = '● Облако активно';
+      } else {
+        badge.className = 'text-[10px] px-2 py-0.5 rounded-full bg-amber-500/15 text-amber-400 font-medium';
+        badge.textContent = '● Локальный режим';
+      }
+    }
+
+    // Применение состояния от партнёра
+    function applyRemoteState(remote) {
+      if (!remote) return;
+      const video = document.getElementById('videoPlayer');
+
+      // 1. Обновляем список участников
+      roomState.users = { ...(remote.users || {}), [clientId]: { name: myName, lastSeen: Date.now() } };
+      updateHeaderPresence();
+
+      // 2. Синхронизация видео, если изменение пришло от партнёра
+      if (remote.updatedBy && remote.updatedBy !== clientId && remote.updatedAt > (roomState.lastAppliedRemoteAt || 0)) {
+        roomState.lastAppliedRemoteAt = remote.updatedAt;
+        isRemoteApplying = true;
+
+        // Смена источника видео
+        if (remote.videoUrl && remote.videoUrl !== roomState.videoUrl) {
+          roomState.videoUrl = remote.videoUrl;
+          roomState.videoTitle = remote.videoTitle || 'Видео';
+          video.src = remote.videoUrl;
+          document.getElementById('currentMovieBadge').textContent = `🎬 ${roomState.videoTitle}`;
+          renderCatalog();
+          showToast('🎬', `Партнёр включил: ${roomState.videoTitle}`);
+        }
+
+        // Расчёт точного времени с учётом задержки сети
+        const elapsedSec = remote.isPlaying ? (Date.now() - remote.updatedAt) / 1000 : 0;
+        const targetTime = Math.max(0, (remote.currentTime || 0) + elapsedSec);
+
+        if (Math.abs(video.currentTime - targetTime) > 1.5) {
+          video.currentTime = targetTime;
+        }
+
+        if (remote.isPlaying && video.paused) {
+          video.play().catch(() => {});
+          showToast('▶️', 'Партнёр запустил воспроизведение');
+        } else if (!remote.isPlaying && !video.paused) {
+          video.pause();
+          showToast('⏸️', 'Партнёр поставил на паузу');
+        }
+
+        roomState.isPlaying = remote.isPlaying;
+        roomState.currentTime = targetTime;
+
+        setTimeout(() => { isRemoteApplying = false; }, 350);
+      }
+
+      // 3. Синхронизация сообщений чата
+      if (Array.isArray(remote.messages)) {
+        roomState.messages = remote.messages;
+        renderChatMessages();
+      }
+
+      // 4. Летающие реакции от партнёра
+      if (Array.isArray(remote.reactions)) {
+        roomState.reactions = remote.reactions;
+        remote.reactions.forEach(r => {
+          if (!seenReactionIds.has(r.id)) {
+            seenReactionIds.add(r.id);
+            if (r.senderId !== clientId && Date.now() - r.ts < 6000) {
+              spawnFlyingEmoji(r.emoji);
+            }
+          }
+        });
+      }
+
+      // 5. Голосование
+      if (remote.votes) {
+        roomState.votes = remote.votes;
+        renderPoll();
+      }
+    }
+
+    // ==========================================
+    // 5. ОБНОВЛЕНИЕ ИНТЕРФЕЙСА ШАПКИ И ПРОФИЛЯ
+    // ==========================================
+    function updateHeaderPresence() {
+      document.getElementById('myNameLabel').textContent = myName;
+      const myAvatarEl = document.getElementById('myAvatar');
+      if (myPhoto) {
+        myAvatarEl.innerHTML = `<img src="${myPhoto}" class="w-full h-full object-cover" />`;
+      } else {
+        myAvatarEl.textContent = myName.charAt(0).toUpperCase();
+      }
+
+      document.getElementById('roomCodeBadge').textContent = roomCode;
+      document.getElementById('modalCurrentRoom').textContent = roomCode;
+
+      // Поиск партнёра в комнате
+      const now = Date.now();
+      const partnerEntry = Object.entries(roomState.users || {}).find(([uid]) => uid !== clientId);
+
+      const partnerNameEl = document.getElementById('partnerNameLabel');
+      const presenceEl = document.getElementById('presenceText');
+      const dotEl = document.getElementById('partnerOnlineDot');
+      const partnerAvatarEl = document.getElementById('partnerAvatar');
+
+      if (partnerEntry) {
+        const [, info] = partnerEntry;
+        const isOnline = (now - info.lastSeen) < 20000;
+        partnerNameEl.textContent = info.name || 'Любимая ❤️';
+        partnerAvatarEl.textContent = (info.name || '❤️').charAt(0).toUpperCase();
+        if (isOnline) {
+          presenceEl.textContent = 'Онлайн в комнате 🟢';
+          presenceEl.className = 'text-emerald-400 font-medium';
+          dotEl.className = 'absolute bottom-0 right-0 w-2.5 h-2.5 rounded-full bg-emerald-400 ring-2 ring-[#0f1015]';
+        } else {
+          presenceEl.textContent = 'Отошла от экрана 💤';
+          presenceEl.className = 'text-slate-400';
+          dotEl.className = 'absolute bottom-0 right-0 w-2.5 h-2.5 rounded-full bg-slate-500 ring-2 ring-[#0f1015]';
+        }
+      } else {
+        partnerNameEl.textContent = 'Ожидание...';
+        partnerAvatarEl.textContent = '❤️';
+        presenceEl.textContent = 'Нажми «Пригласить» 💌';
+        presenceEl.className = 'text-amber-300/90';
+        dotEl.className = 'absolute bottom-0 right-0 w-2.5 h-2.5 rounded-full bg-amber-400 ring-2 ring-[#0f1015]';
+      }
+    }
+
+    // ==========================================
+    // 6. УПРАВЛЕНИЕ ВИДЕОПЛЕЕРОМ
+    // ==========================================
+    const video = document.getElementById('videoPlayer');
+    const playPauseBtn = document.getElementById('playPauseBtn');
+    const centerPlayBtn = document.getElementById('centerPlayBtn');
+    const playIcon = document.getElementById('playIcon');
+    const pauseIcon = document.getElementById('pauseIcon');
+    const seekSlider = document.getElementById('seekSlider');
+    const currentTimeLabel = document.getElementById('currentTimeLabel');
+    const durationLabel = document.getElementById('durationLabel');
+
+    function formatTime(sec) {
+      if (!isFinite(sec) || sec < 0) return '00:00';
+      const m = Math.floor(sec / 60);
+      const s = Math.floor(sec % 60);
+      return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
+    }
+
+    function syncVideoAction(isPlaying, customTime = null) {
+      if (isRemoteApplying) return;
+      roomState.isPlaying = isPlaying;
+      roomState.currentTime = customTime !== null ? customTime : video.currentTime;
+      roomState.updatedAt = Date.now();
+      roomState.updatedBy = clientId;
+      pushRoomToCloud();
+    }
+
+    function togglePlay() {
+      haptic('light');
+      if (video.paused) {
+        video.play().catch(() => {
+          showToast('⚠️', 'Нажми ещё раз для запуска видео');
+        });
+      } else {
+        video.pause();
+      }
+    }
+
+    playPauseBtn.addEventListener('click', togglePlay);
+    centerPlayBtn.addEventListener('click', togglePlay);
+    video.addEventListener('click', togglePlay);
+
+    video.addEventListener('play', () => {
+      playIcon.classList.add('hidden');
+      pauseIcon.classList.remove('hidden');
+      centerPlayBtn.classList.add('hidden');
+      syncVideoAction(true);
+    });
+
+    video.addEventListener('pause', () => {
+      playIcon.classList.remove('hidden');
+      pauseIcon.classList.add('hidden');
+      centerPlayBtn.classList.remove('hidden');
+      syncVideoAction(false);
+    });
+
+    video.addEventListener('loadedmetadata', () => {
+      durationLabel.textContent = formatTime(video.duration);
+      seekSlider.max = video.duration || 100;
+    });
+
+    video.addEventListener('timeupdate', () => {
+      currentTimeLabel.textContent = formatTime(video.currentTime);
+      if (!seekSlider.matches(':active')) {
+        seekSlider.value = video.currentTime;
+      }
+    });
+
+    seekSlider.addEventListener('change', () => {
+      const newTime = parseFloat(seekSlider.value);
+      video.currentTime = newTime;
+      haptic('light');
+      syncVideoAction(!video.paused, newTime);
+      showToast('⏩', `Перемотка на ${formatTime(newTime)}`);
+    });
+
+    document.getElementById('rewindBtn').addEventListener('click', () => {
+      const newTime = Math.max(0, video.currentTime - 10);
+      video.currentTime = newTime;
+      haptic('light');
+      syncVideoAction(!video.paused, newTime);
+    });
+
+    document.getElementById('forwardBtn').addEventListener('click', () => {
+      const newTime = Math.min(video.duration || 9999, video.currentTime + 10);
+      video.currentTime = newTime;
+      haptic('light');
+      syncVideoAction(!video.paused, newTime);
+    });
+
+    document.getElementById('muteBtn').addEventListener('click', () => {
+      video.muted = !video.muted;
+      document.getElementById('volOnIcon').classList.toggle('hidden', video.muted);
+      document.getElementById('volOffIcon').classList.toggle('hidden', !video.muted);
+    });
+
+    document.getElementById('fullscreenBtn').addEventListener('click', () => {
+      const container = document.getElementById('playerContainer');
+      if (video.webkitEnterFullscreen) {
+        video.webkitEnterFullscreen();
+      } else if (container.requestFullscreen) {
+        container.requestFullscreen();
+      }
+    });
+
+    // ==========================================
+    // 7. ЛЕТАЮЩИЕ РЕАКЦИИ
+    // ==========================================
+    function spawnFlyingEmoji(emoji) {
+      const overlay = document.getElementById('reactionOverlay');
+      const el = document.createElement('div');
+      el.className = 'flying-emoji';
+      el.textContent = emoji;
+      const randomLeft = 15 + Math.random() * 70;
+      el.style.left = `${randomLeft}%`;
+      overlay.appendChild(el);
+      setTimeout(() => el.remove(), 2500);
+    }
+
+    document.querySelectorAll('.reaction-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const emoji = btn.dataset.emoji;
+        haptic('medium');
+        spawnFlyingEmoji(emoji);
+
+        const reactionObj = {
+          id: `${clientId}_${Date.now()}_${Math.random()}`,
+          senderId: clientId,
+          emoji,
+          ts: Date.now()
+        };
+        seenReactionIds.add(reactionObj.id);
+        roomState.reactions.push(reactionObj);
+        pushRoomToCloud();
+      });
+    });
+
+    // ==========================================
+    // 8. ЧАТ ПАРЫ
+    // ==========================================
+    function renderChatMessages() {
+      const container = document.getElementById('chatMessages');
+      if (roomState.messages.length === lastRenderedMsgCount) return;
+      lastRenderedMsgCount = roomState.messages.length;
+
+      container.innerHTML = `
+        <div class="text-center my-1.5">
+          <span class="text-[10px] bg-white/5 text-slate-400 px-3 py-1 rounded-full">
+            Комната ${roomCode} • Приятного просмотра 💕
+          </span>
+        </div>
+      `;
+
+      roomState.messages.forEach(msg => {
+        const isMe = msg.senderId === clientId;
+        const wrapper = document.createElement('div');
+        wrapper.className = `flex flex-col ${isMe ? 'items-end' : 'items-start'}`;
+
+        const timeStr = new Date(msg.ts).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+
+        wrapper.innerHTML = `
+          <span class="text-[10px] text-slate-400 mb-0.5 px-1">${escapeHtml(msg.senderName)} • ${timeStr}</span>
+          <div class="${isMe
+            ? 'bg-gradient-to-r from-rose-500 to-pink-600 text-white rounded-2xl rounded-br-sm'
+            : 'bg-[#222530] text-slate-100 border border-white/10 rounded-2xl rounded-bl-sm'} px-3.5 py-2 text-xs max-w-[82%] break-words shadow">
+            ${escapeHtml(msg.text)}
+          </div>
+        `;
+        container.appendChild(wrapper);
+      });
+
+      container.scrollTop = container.scrollHeight;
+    }
+
+    function sendChatMessage(text) {
+      const clean = text.trim();
+      if (!clean) return;
+      haptic('light');
+
+      roomState.messages.push({
+        id: `${clientId}_${Date.now()}`,
+        senderId: clientId,
+        senderName: myName,
+        text: clean,
+        ts: Date.now()
+      });
+
+      renderChatMessages();
+      pushRoomToCloud();
+    }
+
+    document.getElementById('chatForm').addEventListener('submit', (e) => {
+      e.preventDefault();
+      const input = document.getElementById('chatInput');
+      sendChatMessage(input.value);
+      input.value = '';
+    });
+
+    document.querySelectorAll('.quick-phrase').forEach(btn => {
+      btn.addEventListener('click', () => {
+        sendChatMessage(btn.textContent.trim());
+      });
+    });
+
+    // ==========================================
+    // 9. КИНОТЕКА И СВОЯ ССЫЛКА
+    // ==========================================
+    function selectMovie(url, title) {
+      haptic('medium');
+      roomState.videoUrl = url;
+      roomState.videoTitle = title;
+      roomState.currentTime = 0;
+      roomState.isPlaying = true;
+      roomState.updatedAt = Date.now();
+      roomState.updatedBy = clientId;
+
+      video.src = url;
+      video.currentTime = 0;
+      video.play().catch(() => {});
+
+      document.getElementById('currentMovieBadge').textContent = `🎬 ${title}`;
+      renderCatalog();
+      pushRoomToCloud();
+      showToast('🎬', `Запущено: ${title}`);
+    }
+
+    function renderCatalog() {
+      const list = document.getElementById('movieList');
+      list.innerHTML = '';
+
+      MOVIES.forEach(movie => {
+        const isCurrent = roomState.videoUrl === movie.url;
+        const card = document.createElement('div');
+        card.className = `flex gap-3 p-2.5 rounded-2xl border transition cursor-pointer ${
+          isCurrent
+            ? 'bg-rose-500/10 border-rose-500/50'
+            : 'bg-[#181a22] border-white/5 hover:border-white/15'
+        }`;
+
+        card.innerHTML = `
+          <img src="${movie.poster}" alt="${movie.title}" class="w-24 h-16 rounded-xl object-cover shrink-0 bg-black" />
+          <div class="flex-1 min-w-0">
+            <div class="flex items-center justify-between gap-1">
+              <h4 class="text-xs font-bold text-white truncate">${movie.title}</h4>
+              <span class="text-[10px] text-slate-400 shrink-0">${movie.duration}</span>
+            </div>
+            <div class="text-[10px] text-rose-400 font-medium mt-0.5">${movie.genre}</div>
+            <p class="text-[10px] text-slate-400 line-clamp-2 mt-0.5 leading-snug">${movie.desc}</p>
+          </div>
+        `;
+
+        card.addEventListener('click', () => selectMovie(movie.url, movie.title));
+        list.appendChild(card);
+      });
+    }
+
+    document.getElementById('loadCustomUrlBtn').addEventListener('click', () => {
+      const urlInput = document.getElementById('customUrlInput');
+      const url = urlInput.value.trim();
+      if (!url) {
+        showToast('⚠️', 'Вставь ссылку на видеофайл');
+        return;
+      }
+      selectMovie(url, 'Своё видео 🔗');
+      urlInput.value = '';
+    });
+
+    // ==========================================
+    // 10. ГОЛОСОВАНИЕ «ЧТО ДАЛЬШЕ?»
+    // ==========================================
+    function renderPoll() {
+      const container = document.getElementById('pollOptions');
+      const matchBadge = document.getElementById('matchBadge');
+      container.innerHTML = '';
+
+      const myVote = roomState.votes[clientId];
+      const partnerEntry = Object.entries(roomState.votes).find(([uid]) => uid !== clientId);
+      const partnerVote = partnerEntry ? partnerEntry[1] : null;
+
+      if (myVote && partnerVote && myVote === partnerVote) {
+        matchBadge.classList.remove('hidden');
+      } else {
+        matchBadge.classList.add('hidden');
+      }
+
+      POLL_ITEMS.forEach(item => {
+        const isMyChoice = myVote === item.id;
+        const isPartnerChoice = partnerVote === item.id;
+        const isMatch = isMyChoice && isPartnerChoice;
+
+        const btn = document.createElement('button');
+        btn.className = `w-full text-left p-3 rounded-xl border transition flex items-center justify-between ${
+          isMatch
+            ? 'bg-gradient-to-r from-rose-500/25 to-purple-500/25 border-rose-500 text-white'
+            : isMyChoice
+              ? 'bg-rose-500/15 border-rose-500/50 text-white'
+              : 'bg-[#0f1015] border-white/10 text-slate-300 hover:border-white/20'
+        }`;
+
+        let badgesHtml = '';
+        if (isMyChoice) badgesHtml += `<span class="text-[10px] bg-rose-500 text-white px-2 py-0.5 rounded-full">Ты</span>`;
+        if (isPartnerChoice) badgesHtml += `<span class="text-[10px] bg-purple-500 text-white px-2 py-0.5 rounded-full ml-1">Партнёр</span>`;
+
+        btn.innerHTML = `
+          <span class="text-xs font-medium">${item.title}</span>
+          <div class="flex items-center shrink-0">${badgesHtml}</div>
+        `;
+
+        btn.addEventListener('click', () => {
+          haptic('medium');
+          roomState.votes[clientId] = item.id;
+          renderPoll();
+          pushRoomToCloud();
+          if (partnerVote === item.id) {
+            showToast('💕', 'У вас совпадение вкусов!');
+          }
+        });
+
+        container.appendChild(btn);
+      });
+    }
+
+    // ==========================================
+    // 11. НАВИГАЦИЯ ПО ВКЛАДКАМ И МОДАЛЬНЫЕ ОКНА
+    // ==========================================
+    document.querySelectorAll('.tab-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        haptic('light');
+        const target = btn.dataset.tab;
+
+        document.querySelectorAll('.tab-btn').forEach(b => {
+          b.classList.remove('text-rose-400', 'border-rose-500');
+          b.classList.add('text-slate-400', 'border-transparent');
+        });
+        btn.classList.add('text-rose-400', 'border-rose-500');
+        btn.classList.remove('text-slate-400', 'border-transparent');
+
+        document.querySelectorAll('.tab-content').forEach(c => c.classList.add('hidden'));
+        document.getElementById(`tab-${target}`).classList.remove('hidden');
+      });
+    });
+
+    // Модальное окно комнаты
+    const roomModal = document.getElementById('roomModal');
+    document.getElementById('openRoomModalBtn').addEventListener('click', () => {
+      haptic('light');
+      roomModal.classList.remove('hidden');
+      roomModal.classList.add('flex');
+    });
+    document.getElementById('closeRoomModal').addEventListener('click', () => {
+      roomModal.classList.add('hidden');
+      roomModal.classList.remove('flex');
+    });
+
+    document.getElementById('copyCodeBtn').addEventListener('click', () => {
+      navigator.clipboard?.writeText(roomCode);
+      haptic('success');
+      showToast('📋', `Код ${roomCode} скопирован!`);
+    });
+
+    function switchRoom(newCode) {
+      roomCode = newCode.trim().toUpperCase();
+      localStorage.setItem('wt_room_code', roomCode);
+      window.location.hash = `room=${roomCode}`;
+      lastRenderedMsgCount = 0;
+      roomState.messages = [];
+      roomState.votes = {};
+      roomState.users = {};
+      roomState.lastAppliedRemoteAt = 0;
+      updateHeaderPresence();
+      renderChatMessages();
+      renderPoll();
+      fetchRoomFromCloud();
+      roomModal.classList.add('hidden');
+      roomModal.classList.remove('flex');
+      showToast('🔑', `Подключено к комнате ${roomCode}`);
+    }
+
+    document.getElementById('joinCodeBtn').addEventListener('click', () => {
+      const val = document.getElementById('joinCodeInput').value.trim();
+      if (val.length < 3) {
+        showToast('⚠️', 'Введи корректный код комнаты');
+        return;
+      }
+      switchRoom(val);
+    });
+
+    document.getElementById('createNewRoomBtn').addEventListener('click', () => {
+      const newCode = `LOVE-${Math.floor(100 + Math.random() * 900)}`;
+      switchRoom(newCode);
+    });
+
+    // Модальное окно редактирования имени
+    const nameModal = document.getElementById('nameModal');
+    document.getElementById('editMyProfileBtn').addEventListener('click', () => {
+      document.getElementById('myNameInput').value = myName;
+      nameModal.classList.remove('hidden');
+      nameModal.classList.add('flex');
+    });
+    document.getElementById('cancelNameBtn').addEventListener('click', () => {
+      nameModal.classList.add('hidden');
+      nameModal.classList.remove('flex');
+    });
+    document.getElementById('saveNameBtn').addEventListener('click', () => {
+      const val = document.getElementById('myNameInput').value.trim();
+      if (val) {
+        myName = val;
+        localStorage.setItem('wt_my_name', myName);
+        updateHeaderPresence();
+        pushRoomToCloud();
+      }
+      nameModal.classList.add('hidden');
+      nameModal.classList.remove('flex');
+    });
+
+    // Кнопка «Пригласить» через Telegram Share
+    document.getElementById('inviteBtn').addEventListener('click', () => {
+      haptic('medium');
+      const shareUrl = window.location.href.split('#')[0] + `#room=${roomCode}`;
+      const inviteText = `Пошли смотреть фильм вместе! 🍿❤️\nКод нашей комнаты: ${roomCode}`;
+
+      if (tg && tg.openTelegramLink) {
+        const tgShare = `https://t.me/share/url?url=${encodeURIComponent(shareUrl)}&text=${encodeURIComponent(inviteText)}`;
+        tg.openTelegramLink(tgShare);
+      } else {
+        navigator.clipboard?.writeText(`${inviteText}\n${shareUrl}`);
+        showToast('💌', `Ссылка и код ${roomCode} скопированы!`);
+      }
+    });
+
+    // Вспомогательные функции
+    let toastTimeout;
+    function showToast(icon, text) {
+      const toast = document.getElementById('toast');
+      document.getElementById('toastIcon').textContent = icon;
+      document.getElementById('toastText').textContent = text;
+      toast.classList.remove('hidden');
+      clearTimeout(toastTimeout);
+      toastTimeout = setTimeout(() => {
+        toast.classList.add('hidden');
+      }, 2600);
+    }
+
+    function escapeHtml(str) {
+      return String(str)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
+    }
+
+    // ==========================================
+    // 12. ЗАПУСК ПРИЛОЖЕНИЯ И ОПРОС ОБЛАКА
+    // ==========================================
+    updateHeaderPresence();
+    renderCatalog();
+    renderPoll();
+    fetchRoomFromCloud();
+
+    // Периодическая синхронизация каждые 2.5 секунды
+    setInterval(() => {
+      fetchRoomFromCloud();
+    }, 2500);
+
+    // Heartbeat присутствия каждые 8 секунд
+    setInterval(() => {
+      pushRoomToCloud();
+    }, 8000);
+  </script>
+</body>
+</html>
