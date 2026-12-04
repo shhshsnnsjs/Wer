@@ -1,0 +1,8 @@
+{
+  "name": "watch-together-tma",
+  "version": "1.0.0",
+  "private": true,
+  "scripts": {
+    "start": "node -e \"require('http').createServer((q,s)=>{s.writeHead(200,{'Content-Type':'text/html; charset=utf-8'});require('fs').createReadStream('Server.jo').pipe(s)}).listen(process.env.PORT||10000)\""
+  }
+}
