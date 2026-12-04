@@ -1,9 +1,0 @@
-{
-  "name": "watch-together-tma",
-  "version": "1.0.0",
-  "private": true,
-  "description": "Telegram Mini App - Кинотеатр для двоих",
-  "scripts": {
-    "start": "npx --yes serve -s Server.jo -l $PORT"
-  }
-}
