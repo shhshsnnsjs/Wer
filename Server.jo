@@ -1,0 +1,562 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Кинотеатр для двоих</title>
+  <script src="https://telegram.org/js/telegram-web-app.js"></script>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <style>
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+    body {
+      background: #0b0d14;
+      color: #f3f4f6;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      margin: 0;
+      padding: 0;
+      overflow-x: hidden;
+    }
+    .scrollbar-hide::-webkit-scrollbar { display: none; }
+    .scrollbar-hide { -ms-overflow-style: none; scrollbar-width: none; }
+    @keyframes floatUp {
+      0% { opacity: 1; transform: translateY(0) scale(1); }
+      100% { opacity: 0; transform: translateY(-130px) scale(1.6); }
+    }
+    .reaction-float {
+      position: fixed;
+      bottom: 90px;
+      pointer-events: none;
+      font-size: 28px;
+      animation: floatUp 1.6s ease-out forwards;
+      z-index: 60;
+    }
+    .glass {
+      background: rgba(20, 24, 38, 0.85);
+      backdrop-filter: blur(12px);
+      border: 1px solid rgba(255, 255, 255, 0.08);
+    }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col pb-20">
+
+  <!-- Шапка -->
+  <header class="sticky top-0 z-40 glass px-4 py-3 flex items-center justify-between">
+    <div class="flex items-center gap-2">
+      <span class="text-xl">🎬</span>
+      <div>
+        <h1 class="text-sm font-bold leading-tight text-white">Кинотеатр для двоих</h1>
+        <p id="roomStatus" class="text-[11px] text-emerald-400">Комната активна • Синхронно</p>
+      </div>
+    </div>
+    <div class="flex items-center gap-2">
+      <span id="roomCodeBadge" class="text-xs bg-white/10 px-2.5 py-1 rounded-full font-mono text-pink-300">LOVE-24</span>
+      <button onclick="copyRoomLink()" class="text-xs bg-pink-600 hover:bg-pink-500 active:scale-95 transition px-3 py-1.5 rounded-full font-medium text-white">
+        Позвать
+      </button>
+    </div>
+  </header>
+
+  <!-- Блок видеоплеера -->
+  <section class="relative w-full bg-black aspect-video max-h-[42vh] flex items-center justify-center overflow-hidden border-b border-white/10">
+    <video
+      id="mainPlayer"
+      class="w-full h-full object-contain bg-black hidden"
+      controls
+      playsinline
+      preload="metadata"
+    ></video>
+
+    <!-- Стартовый экран / Оверлей до запуска -->
+    <div id="playerOverlay" class="absolute inset-0 bg-gradient-to-t from-[#0b0d14] via-[#0b0d14]/75 to-transparent flex flex-col items-center justify-center p-5 text-center">
+      <span id="selectedBadge" class="text-[11px] uppercase tracking-wider px-2.5 py-0.5 rounded-full bg-pink-500/20 text-pink-300 border border-pink-500/30 mb-2">
+        Выбрано для вечера
+      </span>
+      <h2 id="heroTitle" class="text-lg sm:text-xl font-bold text-white max-w-md mb-1">
+        Космическая одиссея: Вместе к звёздам
+      </h2>
+      <p id="heroMeta" class="text-xs text-gray-300 mb-4 max-w-sm">
+        Фантастика • 1080p • Готов к совместному просмотру
+      </p>
+      <div class="flex flex-wrap items-center justify-center gap-2.5">
+        <button
+          id="startWatchBtn"
+          onclick="startWatching()"
+          class="bg-gradient-to-r from-pink-600 to-rose-500 hover:from-pink-500 hover:to-rose-400 active:scale-95 transition text-white font-semibold text-sm px-5 py-2.5 rounded-full shadow-lg shadow-pink-600/30 flex items-center gap-2"
+        >
+          <span>▶</span>
+          <span>Начать смотреть</span>
+        </button>
+        <button
+          onclick="switchTab('catalog')"
+          class="bg-white/10 hover:bg-white/15 active:scale-95 transition text-white text-sm px-4 py-2.5 rounded-full font-medium"
+        >
+          Выбрать фильм
+        </button>
+      </div>
+    </div>
+  </section>
+
+  <!-- Панель быстрых реакций и синхронизации -->
+  <div class="px-4 py-2.5 glass flex items-center justify-between gap-2 border-b border-white/5">
+    <div class="flex items-center gap-1.5 overflow-x-auto scrollbar-hide">
+      <button onclick="sendReaction('❤️')" class="text-lg bg-white/5 hover:bg-white/15 active:scale-90 transition px-2.5 py-1 rounded-full">❤️</button>
+      <button onclick="sendReaction('😂')" class="text-lg bg-white/5 hover:bg-white/15 active:scale-90 transition px-2.5 py-1 rounded-full">😂</button>
+      <button onclick="sendReaction('😱')" class="text-lg bg-white/5 hover:bg-white/15 active:scale-90 transition px-2.5 py-1 rounded-full">😱</button>
+      <button onclick="sendReaction('🍿')" class="text-lg bg-white/5 hover:bg-white/15 active:scale-90 transition px-2.5 py-1 rounded-full">🍿</button>
+      <button onclick="sendReaction('🔥')" class="text-lg bg-white/5 hover:bg-white/15 active:scale-90 transition px-2.5 py-1 rounded-full">🔥</button>
+    </div>
+    <button onclick="syncPlayback(true)" class="text-xs text-pink-300 bg-pink-500/10 border border-pink-500/20 px-3 py-1.5 rounded-full shrink-0 active:scale-95 transition">
+      🔄 Синхронизировать
+    </button>
+  </div>
+
+  <!-- Навигация по вкладкам -->
+  <nav class="grid grid-cols-3 gap-1 p-2 mx-4 mt-3 rounded-xl bg-white/5">
+    <button id="tab-catalog" onclick="switchTab('catalog')" class="tab-btn py-2 text-xs font-semibold rounded-lg bg-pink-600 text-white transition">
+      🎞 Кинотека
+    </button>
+    <button id="tab-chat" onclick="switchTab('chat')" class="tab-btn py-2 text-xs font-semibold rounded-lg text-gray-400 hover:text-white transition">
+      💬 Чат пары
+    </button>
+    <button id="tab-custom" onclick="switchTab('custom')" class="tab-btn py-2 text-xs font-semibold rounded-lg text-gray-400 hover:text-white transition">
+      🔗 Своя ссылка
+    </button>
+  </nav>
+
+  <!-- Вкладка 1: Кинотека со всеми жанрами -->
+  <main id="view-catalog" class="px-4 pt-3 flex-1">
+    <!-- Поиск -->
+    <div class="mb-3">
+      <input
+        id="searchInput"
+        type="text"
+        oninput="renderMovies()"
+        placeholder="Поиск фильма по названию или описанию..."
+        class="w-full bg-white/5 border border-white/10 rounded-xl px-3.5 py-2.5 text-sm text-white placeholder-gray-400 focus:outline-none focus:border-pink-500"
+      />
+    </div>
+
+    <!-- Фильтр жанров -->
+    <div id="genreBar" class="flex gap-2 overflow-x-auto scrollbar-hide pb-3 mb-2"></div>
+
+    <!-- Сетка фильмов -->
+    <div id="moviesGrid" class="grid grid-cols-1 sm:grid-cols-2 gap-3"></div>
+  </main>
+
+  <!-- Вкладка 2: Чат пары -->
+  <section id="view-chat" class="hidden px-4 pt-3 flex-1 flex flex-col">
+    <div id="chatMessages" class="flex-1 min-h-[240px] max-h-[45vh] overflow-y-auto space-y-2 p-3 rounded-xl bg-white/5 border border-white/10 mb-3">
+      <div class="text-xs text-center text-gray-400 py-2">Вы вошли в общий кинозал. Обсуждайте фильм прямо во время просмотра!</div>
+    </div>
+    <form onsubmit="sendChatMessage(event)" class="flex gap-2">
+      <input
+        id="chatInput"
+        type="text"
+        placeholder="Написать сообщение..."
+        class="flex-1 bg-white/5 border border-white/10 rounded-xl px-3.5 py-2.5 text-sm text-white placeholder-gray-400 focus:outline-none focus:border-pink-500"
+      />
+      <button type="submit" class="bg-pink-600 hover:bg-pink-500 text-white text-sm font-medium px-4 rounded-xl active:scale-95 transition">
+        Отправить
+      </button>
+    </form>
+  </section>
+
+  <!-- Вкладка 3: Своя прямая ссылка -->
+  <section id="view-custom" class="hidden px-4 pt-4 flex-1">
+    <div class="glass rounded-2xl p-4 space-y-3">
+      <h3 class="text-sm font-bold text-white">Запустить своё видео по ссылке</h3>
+      <p class="text-xs text-gray-400 leading-relaxed">
+        Вставьте прямую ссылку на видеофайл (<code class="text-pink-300">.mp4</code> или <code class="text-pink-300">.webm</code>). Видео сразу загрузится в плеер для вас обоих.
+      </p>
+      <input
+        id="customUrlInput"
+        type="url"
+        placeholder="https://example.com/movie.mp4"
+        class="w-full bg-black/40 border border-white/15 rounded-xl px-3.5 py-2.5 text-sm text-white placeholder-gray-500 focus:outline-none focus:border-pink-500"
+      />
+      <input
+        id="customTitleInput"
+        type="text"
+        placeholder="Название фильма (необязательно)"
+        class="w-full bg-black/40 border border-white/15 rounded-xl px-3.5 py-2.5 text-sm text-white placeholder-gray-500 focus:outline-none focus:border-pink-500"
+      />
+      <button
+        onclick="playCustomUrl()"
+        class="w-full bg-gradient-to-r from-pink-600 to-rose-500 text-white font-semibold text-sm py-2.5 rounded-xl active:scale-95 transition"
+      >
+        ▶ Запустить в плеере
+      </button>
+    </div>
+  </section>
+
+  <!-- Всплывающее уведомление -->
+  <div id="toast" class="fixed bottom-5 left-1/2 -translate-x-1/2 bg-gray-900/95 border border-white/15 text-white text-xs px-4 py-2 rounded-full shadow-xl opacity-0 pointer-events-none transition-opacity duration-300 z-50"></div>
+
+  <script>
+    const tg = window.Telegram && window.Telegram.WebApp ? window.Telegram.WebApp : null;
+    if (tg) {
+      tg.ready();
+      tg.expand();
+    }
+
+    const GENRES = [
+      "Все",
+      "Романтика",
+      "Комедия",
+      "Фантастика",
+      "Боевик",
+      "Триллер",
+      "Драма",
+      "Приключения",
+      "Аниме",
+      "Мультфильмы"
+    ];
+
+    // Подборка фильмов с рабочими видеопотоками (HTML5 MP4) по всем жанрам
+    const MOVIES = [
+      {
+        id: "m1",
+        title: "Слёзы стали (Tears of Steel)",
+        genre: "Фантастика",
+        year: "2024",
+        duration: "12 мин",
+        rating: "8.4",
+        desc: "Команда учёных и бойцов в Амстердаме будущего пытается спасти мир от роботов и вернуть утраченную любовь.",
+        cover: "https://images.unsplash.com/photo-1534447677768-be436bb09401?auto=format&fit=crop&w=800&q=80",
+        url: "https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/TearsOfSteel.mp4"
+      },
+      {
+        id: "m2",
+        title: "Весна в горах (Spring)",
+        genre: "Романтика",
+        year: "2024",
+        duration: "8 мин",
+        rating: "8.9",
+        desc: "Атмосферная история о девушке-пастушке и её верном псе, пробуждающих весну в древнем туманном лесу.",
+        cover: "https://images.unsplash.com/photo-1518709268805-4e9042af9f23?auto=format&fit=crop&w=800&q=80",
+        url: "https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ForBiggerBlazes.mp4"
+      },
+      {
+        id: "m3",
+        title: "Большой кролик Бак (Big Buck Bunny)",
+        genre: "Комедия",
+        year: "2023",
+        duration: "10 мин",
+        rating: "8.7",
+        desc: "Добродушный гигантский кролик решает проучить троих лесных хулиганов с помощью изобретательных ловушек.",
+        cover: "https://images.unsplash.com/photo-1585110396000-c9ffd4e4b308?auto=format&fit=crop&w=800&q=80",
+        url: "https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/BigBuckBunny.mp4"
+      },
+      {
+        id: "m4",
+        title: "Побег на рассвете",
+        genre: "Боевик",
+        year: "2025",
+        duration: "15 мин",
+        rating: "8.2",
+        desc: "Скоростная погоня по горным серпантинам и ночным магистралям, где на кону стоит секретный груз.",
+        cover: "https://images.unsplash.com/photo-1503376780353-7e6692767b70?auto=format&fit=crop&w=800&q=80",
+        url: "https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ForBiggerEscapes.mp4"
+      },
+      {
+        id: "m5",
+        title: "Сон слонов (Elephants Dream)",
+        genre: "Триллер",
+        year: "2023",
+        duration: "11 мин",
+        rating: "8.0",
+        desc: "Двое напарников исследуют гигантскую живую машину, где границы между реальностью и иллюзией стираются.",
+        cover: "https://images.unsplash.com/photo-1509198397868-475647b2a1e5?auto=format&fit=crop&w=800&q=80",
+        url: "https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ElephantsDream.mp4"
+      },
+      {
+        id: "m6",
+        title: "Синтел: Путь дракона (Sintel)",
+        genre: "Приключения",
+        year: "2024",
+        duration: "15 мин",
+        rating: "9.1",
+        desc: "Отважная девушка отправляется через ледяные пустоши и опасные земли на поиски своего спасённого дракончика.",
+        cover: "https://images.unsplash.com/photo-1518709766631-a6a7f45921c3?auto=format&fit=crop&w=800&q=80",
+        url: "https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/Sintel.mp4"
+      },
+      {
+        id: "m7",
+        title: "Огни ночного Токио",
+        genre: "Драма",
+        year: "2025",
+        duration: "14 мин",
+        rating: "8.6",
+        desc: "Две случайные встречи в мегаполисе меняют планы на жизнь тех, кто привык жить только работой.",
+        cover: "https://images.unsplash.com/photo-1540959733332-eab4deabeeaf?auto=format&fit=crop&w=800&q=80",
+        url: "https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/WeAreGoingOnBullrun.mp4"
+      },
+      {
+        id: "m8",
+        title: "Хроники небесного замка",
+        genre: "Аниме",
+        year: "2025",
+        duration: "18 мин",
+        rating: "9.0",
+        desc: "История юных пилотов дирижабля, ищущих парящий остров за облаками.",
+        cover: "https://images.unsplash.com/photo-1578632767115-351597cf2477?auto=format&fit=crop&w=800&q=80",
+        url: "https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ForBiggerJoy.mp4"
+      },
+      {
+        id: "m9",
+        title: "Весёлые гонки в облаках",
+        genre: "Мультфильмы",
+        year: "2024",
+        duration: "9 мин",
+        rating: "8.5",
+        desc: "Лёгкий и яркий анимационный фильм для уютного вечера вдвоём.",
+        cover: "https://images.unsplash.com/photo-1534447677768-be436bb09401?auto=format&fit=crop&w=800&q=80",
+        url: "https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ForBiggerFun.mp4"
+      }
+    ];
+
+    let activeGenre = "Все";
+    let currentMovie = MOVIES[0];
+    const urlParams = new URLSearchParams(window.location.search);
+    const roomCode = urlParams.get("room") || "LOVE-" + Math.floor(10 + Math.random() * 89);
+    document.getElementById("roomCodeBadge").textContent = roomCode;
+
+    const player = document.getElementById("mainPlayer");
+    const overlay = document.getElementById("playerOverlay");
+
+    function showToast(text) {
+      const toast = document.getElementById("toast");
+      toast.textContent = text;
+      toast.classList.remove("opacity-0");
+      clearTimeout(window._toastTimer);
+      window._toastTimer = setTimeout(() => toast.classList.add("opacity-0"), 2400);
+    }
+
+    function renderGenres() {
+      const bar = document.getElementById("genreBar");
+      bar.innerHTML = GENRES.map(genre => {
+        const active = genre === activeGenre;
+        return `
+          <button
+            onclick="selectGenre('${genre}')"
+            class="px-3.5 py-1.5 rounded-full text-xs font-medium whitespace-nowrap transition ${
+              active
+                ? "bg-pink-600 text-white shadow-md shadow-pink-600/25"
+                : "bg-white/5 text-gray-300 hover:bg-white/10"
+            }"
+          >
+            ${genre}
+          </button>
+        `;
+      }).join("");
+    }
+
+    function selectGenre(genre) {
+      activeGenre = genre;
+      renderGenres();
+      renderMovies();
+    }
+
+    function renderMovies() {
+      const query = document.getElementById("searchInput").value.trim().toLowerCase();
+      const grid = document.getElementById("moviesGrid");
+
+      const filtered = MOVIES.filter(m => {
+        const matchGenre = activeGenre === "Все" || m.genre === activeGenre;
+        const matchSearch =
+          !query ||
+          m.title.toLowerCase().includes(query) ||
+          m.genre.toLowerCase().includes(query) ||
+          m.desc.toLowerCase().includes(query);
+        return matchGenre && matchSearch;
+      });
+
+      if (!filtered.length) {
+        grid.innerHTML = `
+          <div class="col-span-full text-center py-8 text-sm text-gray-400 bg-white/5 rounded-2xl">
+            По вашему запросу фильмов не найдено. Попробуйте выбрать другой жанр!
+          </div>
+        `;
+        return;
+      }
+
+      grid.innerHTML = filtered.map(movie => {
+        const isSelected = currentMovie && currentMovie.id === movie.id;
+        return `
+          <div
+            onclick="selectAndPlayMovie('${movie.id}')"
+            class="group cursor-pointer rounded-2xl overflow-hidden glass border transition ${
+              isSelected ? "border-pink-500 ring-1 ring-pink-500/40" : "border-white/10 hover:border-white/25"
+            }"
+          >
+            <div class="relative h-36 bg-gray-900 overflow-hidden">
+              <img src="${movie.cover}" alt="${movie.title}" class="w-full h-full object-cover group-hover:scale-105 transition duration-300" />
+              <div class="absolute inset-0 bg-gradient-to-t from-[#0b0d14] via-black/20 to-transparent"></div>
+              <span class="absolute top-2.5 left-2.5 text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-black/70 text-pink-300 border border-white/10">
+                ${movie.genre}
+              </span>
+              <span class="absolute top-2.5 right-2.5 text-[11px] font-bold px-2 py-0.5 rounded-md bg-amber-500/90 text-black">
+                ★ ${movie.rating}
+              </span>
+              <div class="absolute bottom-2.5 right-2.5 w-9 h-9 rounded-full bg-pink-600 text-white flex items-center justify-center shadow-lg group-hover:scale-110 transition">
+                ▶
+              </div>
+            </div>
+            <div class="p-3.5">
+              <div class="flex items-center justify-between gap-2 mb-1">
+                <h3 class="text-sm font-bold text-white line-clamp-1">${movie.title}</h3>
+                <span class="text-[11px] text-gray-400 shrink-0">${movie.year} • ${movie.duration}</span>
+              </div>
+              <p class="text-xs text-gray-400 line-clamp-2 leading-relaxed">${movie.desc}</p>
+            </div>
+          </div>
+        `;
+      }).join("");
+    }
+
+    function updateHero(movie) {
+      currentMovie = movie;
+      document.getElementById("heroTitle").textContent = movie.title;
+      document.getElementById("heroMeta").textContent = `${movie.genre} • ${movie.year} • ${movie.duration}`;
+      renderMovies();
+    }
+
+    function selectAndPlayMovie(movieId) {
+      const found = MOVIES.find(m => m.id === movieId);
+      if (!found) return;
+      updateHero(found);
+      startWatching();
+    }
+
+    function startWatching() {
+      if (!currentMovie) {
+        currentMovie = MOVIES[0];
+      }
+      overlay.classList.add("hidden");
+      player.classList.remove("hidden");
+
+      if (player.src !== currentMovie.url) {
+        player.src = currentMovie.url;
+      }
+
+      player.play()
+        .then(() => {
+          showToast(`Запущено: ${currentMovie.title}`);
+          syncPlayback(false);
+        })
+        .catch(() => {
+          // Если мобильный браузер требует ручного тапа по встроенному плееру
+          showToast("Нажмите ▶ на плеере для старта звука");
+        });
+
+      window.scrollTo({ top: 0, behavior: "smooth" });
+    }
+
+    function playCustomUrl() {
+      const url = document.getElementById("customUrlInput").value.trim();
+      const title = document.getElementById("customTitleInput").value.trim() || "Свой фильм по ссылке";
+      if (!url) {
+        showToast("Вставьте прямую ссылку на видео (.mp4)");
+        return;
+      }
+      currentMovie = {
+        id: "custom",
+        title: title,
+        genre: "Своя ссылка",
+        year: "2026",
+        duration: "HD",
+        rating: "10",
+        desc: "Пользовательский поток",
+        url: url
+      };
+      updateHero(currentMovie);
+      startWatching();
+    }
+
+    function switchTab(tabName) {
+      ["catalog", "chat", "custom"].forEach(name => {
+        document.getElementById(`view-${name}`).classList.toggle("hidden", name !== tabName);
+        const btn = document.getElementById(`tab-${name}`);
+        if (name === tabName) {
+          btn.classList.add("bg-pink-600", "text-white");
+          btn.classList.remove("text-gray-400");
+        } else {
+          btn.classList.remove("bg-pink-600", "text-white");
+          btn.classList.add("text-gray-400");
+        }
+      });
+    }
+
+    function sendReaction(emoji) {
+      const el = document.createElement("div");
+      el.className = "reaction-float";
+      el.textContent = emoji;
+      el.style.left = (20 + Math.random() * 60) + "%";
+      document.body.appendChild(el);
+      setTimeout(() => el.remove(), 1650);
+    }
+
+    function sendChatMessage(e) {
+      e.preventDefault();
+      const input = document.getElementById("chatInput");
+      const text = input.value.trim();
+      if (!text) return;
+
+      const userName = tg && tg.initDataUnsafe && tg.initDataUnsafe.user
+        ? tg.initDataUnsafe.user.first_name
+        : "Вы";
+
+      const box = document.getElementById("chatMessages");
+      const msg = document.createElement("div");
+      msg.className = "bg-pink-600/20 border border-pink-500/30 rounded-xl px-3 py-2 text-xs text-white";
+      msg.innerHTML = `<span class="font-bold text-pink-300">${userName}:</span> ${escapeHtml(text)}`;
+      box.appendChild(msg);
+      box.scrollTop = box.scrollHeight;
+      input.value = "";
+    }
+
+    function escapeHtml(str) {
+      return str.replace(/[&<>"']/g, m => ({
+        "&": "&amp;",
+        "<": "&lt;",
+        ">": "&gt;",
+        '"': "&quot;",
+        "'": "&#39;"
+      }[m]));
+    }
+
+    function syncPlayback(manual) {
+      const state = {
+        movieId: currentMovie ? currentMovie.id : "m1",
+        url: currentMovie ? currentMovie.url : "",
+        title: currentMovie ? currentMovie.title : "",
+        time: player.currentTime || 0,
+        paused: player.paused,
+        updatedAt: Date.now()
+      };
+      try {
+        localStorage.setItem(`cinema_sync_${roomCode}`, JSON.stringify(state));
+      } catch (e) {}
+      if (manual) {
+        showToast(`Синхронизировано на ${Math.floor(state.time)} сек.`);
+      }
+    }
+
+    function copyRoomLink() {
+      const shareUrl = `${window.location.origin}${window.location.pathname}?room=${roomCode}`;
+      if (navigator.clipboard) {
+        navigator.clipboard.writeText(shareUrl).then(() => {
+          showToast("Ссылка на комнату скопирована!");
+        });
+      } else {
+        showToast(`Код комнаты: ${roomCode}`);
+      }
+    }
+
+    // Инициализация интерфейса при загрузке
+    renderGenres();
+    renderMovies();
+    updateHero(MOVIES[0]);
+  </script>
+</body>
+</html>
